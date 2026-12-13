@@ -216,7 +216,23 @@ class Client(socketserver.StreamRequestHandler):
                 self.send({"type": "res", "id": frame["id"], "ok": False, "error": {"code": "INVALID_REQUEST", "message": selector_error}})
                 return
             key = params["sessionKey"]
-            self.result(frame, {"sessionKey": key, "sessionId": self.server.sessions[key]["sessionId"], "messages": self.server.messages.get(key, []), "sessionInfo": {**self.server.sessions[key], "hasActiveRun": False, "activeRunIds": []}})
+            messages = self.server.messages.get(key, [])
+            paging = {}
+            if "messageId" not in params:
+                offset = params.get("offset", 0)
+                limit = params.get("limit", max(len(messages), 1))
+                if type(offset) is not int or offset < 0 or type(limit) is not int or limit < 1:
+                    self.send({"type": "res", "id": frame["id"], "ok": False,
+                               "error": {"code": "INVALID_REQUEST", "message": "Expected a nonnegative offset and a positive limit"}})
+                    return
+                # Count back from the newest record, keeping each page in timeline order.
+                end = max(0, len(messages) - offset)
+                start = max(0, end - limit)
+                messages = messages[start:end]
+                paging = {"hasMore": start > 0, "nextOffset": offset + len(messages)}
+            session = self.server.sessions[key]
+            self.result(frame, {"sessionKey": key, "sessionId": session["sessionId"], "messages": messages,
+                                "sessionInfo": {**session, "hasActiveRun": False, "activeRunIds": []}, **paging})
         elif method == "chat.send":
             self.result(frame, {"runId": params["idempotencyKey"], "status": "started"})
             self.server.messages.setdefault(params["sessionKey"], []).append({"role": "user", "content": [{"type": "text", "text": params["message"]}], "__openclaw": {"id": params["idempotencyKey"], "idempotencyKey": params["idempotencyKey"] + ":user", **OWNER_SENDER}})

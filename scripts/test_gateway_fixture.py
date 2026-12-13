@@ -22,6 +22,32 @@ class FixtureConcurrencyTests(unittest.TestCase):
         client.server = SimpleNamespace(messages={"session": []})
         return client
 
+    def test_history_pages_reach_older_records_once_in_timeline_order(self):
+        client = self.client()
+        client.server.sessions = {"session": {"sessionId": "current"}}
+        client.server.messages["session"] = [{"id": i} for i in range(5)]
+        frames = []
+        client.send = frames.append
+        for offset, expected in [(0, [3, 4]), (2, [1, 2]), (4, [0]), (5, [])]:
+            client.dispatch({"type": "req", "id": "page", "method": "chat.history",
+                             "params": {"sessionKey": "session", "offset": offset, "limit": 2}})
+            page = frames.pop()["payload"]
+            self.assertEqual([row["id"] for row in page["messages"]], expected)
+            self.assertEqual(page["hasMore"], offset < 4)
+            self.assertEqual(page["nextOffset"], offset + len(expected))
+            self.assertEqual(page["sessionId"], "current")
+        self.assertEqual(len(client.server.messages["session"]), 5)
+
+    def test_history_rejects_invalid_page_sizes_and_offsets(self):
+        client = self.client()
+        client.server.sessions = {"session": {"sessionId": "current"}}
+        frames = []
+        client.send = frames.append
+        for invalid in [{"limit": 0}, {"offset": -1}, {"limit": True}, {"offset": "1"}]:
+            client.dispatch({"type": "req", "id": "bad", "method": "chat.history",
+                             "params": {"sessionKey": "session", **invalid}})
+            self.assertEqual(frames.pop()["error"]["code"], "INVALID_REQUEST")
+
     def test_abort_during_last_pause_has_no_later_final_or_history(self):
         client = self.client()
         frames = []
