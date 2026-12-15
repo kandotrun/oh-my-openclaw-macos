@@ -239,7 +239,7 @@ class Client(socketserver.StreamRequestHandler):
             threading.Thread(target=self.respond, args=(params,), daemon=True).start()
         elif method == "chat.abort":
             with self.lock:
-                if params["runId"] in self.finished:
+                if params["runId"] in self.finished or params["runId"] in self.stopped:
                     self.result(frame, {"ok": True, "aborted": False})
                 else:
                     self.stopped.add(params["runId"])
