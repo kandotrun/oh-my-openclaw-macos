@@ -50,9 +50,13 @@ class FixtureConcurrencyTests(unittest.TestCase):
 
     def test_abort_after_completion_does_not_emit_a_second_terminal_state(self):
         client = self.client()
-        client.finished.add("done")
         frames = []
         client.send = frames.append
+        with patch.object(fixture.time, "sleep"):
+            client.respond({"idempotencyKey": "done", "sessionKey": "session"})
+        self.assertEqual(frames[-1]["payload"]["state"], "final")
+        frames.clear()
+
         client.dispatch({"type": "req", "id": "late", "method": "chat.abort",
                          "params": {"sessionKey": "session", "runId": "done"}})
 
