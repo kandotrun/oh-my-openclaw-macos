@@ -48,6 +48,18 @@ class FixtureConcurrencyTests(unittest.TestCase):
                              "params": {"sessionKey": "session", **invalid}})
             self.assertEqual(frames.pop()["error"]["code"], "INVALID_REQUEST")
 
+    def test_abort_after_completion_does_not_emit_a_second_terminal_state(self):
+        client = self.client()
+        client.finished.add("done")
+        frames = []
+        client.send = frames.append
+        client.dispatch({"type": "req", "id": "late", "method": "chat.abort",
+                         "params": {"sessionKey": "session", "runId": "done"}})
+
+        self.assertEqual([frame["type"] for frame in frames], ["res"])
+        self.assertFalse(frames[0]["payload"]["aborted"])
+        self.assertNotIn("done", client.stopped)
+
     def test_retried_abort_emits_only_one_terminal_event(self):
         client = self.client()
         frames = []
