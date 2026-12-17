@@ -280,15 +280,18 @@ class AccessFixture:
     def inspect(self, route, target, headers, allowed):
         """Records each credential that reaches `route` where none belongs: a credential header other than
         `allowed`, the org token in any header, which the app never sends anywhere, or a token in the URL."""
-        found = [name + " on " + route for name in CREDENTIAL_HEADERS if name in headers and name not in allowed]
         with self.condition:
+            all_tokens = list(self.app_tokens) + list(self.org_tokens)
+            decoded_route = urllib.parse.unquote(route)
+            safe_route = "<unknown-path>" if any(token in route or token in decoded_route for token in all_tokens) else route
+            found = [name + " on " + safe_route for name in CREDENTIAL_HEADERS if name in headers and name not in allowed]
             if any(token in value for token in self.org_tokens for value in headers.values()):
-                found.append("the org token on " + route)
+                found.append("the org token on " + safe_route)
             if any(token in value for name, value in headers.items() if name not in allowed and name not in CREDENTIAL_HEADERS for token in self.app_tokens):
-                found.append("the app token on " + route)
+                found.append("the app token on " + safe_route)
             decoded_target = urllib.parse.unquote(target)
-            if any(token in target or token in decoded_target for token in list(self.app_tokens) + list(self.org_tokens)):
-                found.append("a token in the URL of " + route)
+            if any(token in target or token in decoded_target for token in all_tokens):
+                found.append("a token in the URL of " + safe_route)
             self.leaks += [leak for leak in dict.fromkeys(found) if leak not in self.leaks]
 
     def metadata(self):

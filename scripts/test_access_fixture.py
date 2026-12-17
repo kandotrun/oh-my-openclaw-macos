@@ -327,11 +327,20 @@ class AccessAuditTests(unittest.TestCase):
 
     def test_a_percent_encoded_token_in_a_url_is_a_leak(self):
         tokens = self.issue()
-        encoded_app = urllib.parse.quote(tokens["app_token"], safe="")
-        encoded_org = urllib.parse.quote(tokens["org_token"], safe="")
+        encoded_app = tokens["app_token"].replace(".", "%2E")
+        encoded_org = "".join(f"%{b:02X}" for b in tokens["org_token"].encode())
+        self.assertNotIn(tokens["app_token"], encoded_app)
+        self.assertNotIn(tokens["org_token"], encoded_org)
         self.access.handle_http("GET", "/cdn-cgi/access/certs?next=" + encoded_app, {})
         self.access.admit("/?redirect=" + encoded_org, {"cf-access-token": tokens["app_token"]})
-        self.assertEqual(self.access.audit()["leaks"], ["a token in the URL of /cdn-cgi/access/certs", "a token in the URL of the upgrade"])
+        self.access.handle_http("GET", "/leak/" + encoded_app, {})
+        audit = self.access.audit()
+        self.assertEqual(audit["leaks"], [
+            "a token in the URL of /cdn-cgi/access/certs",
+            "a token in the URL of the upgrade",
+            "a token in the URL of <unknown-path>",
+        ])
+        self.assertNotIn(encoded_app, json.dumps(audit))
 
     def test_an_app_token_in_a_non_credential_header_is_a_leak(self):
         app = self.issue()["app_token"]
