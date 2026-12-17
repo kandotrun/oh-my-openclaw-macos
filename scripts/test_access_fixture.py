@@ -325,6 +325,20 @@ class AccessAuditTests(unittest.TestCase):
         self.access.admit("/?access=" + app, {"cf-access-token": app})
         self.assertEqual(self.access.audit()["leaks"], ["a token in the URL of /", "a token in the URL of the upgrade"])
 
+    def test_a_percent_encoded_token_in_a_url_is_a_leak(self):
+        tokens = self.issue()
+        encoded_app = urllib.parse.quote(tokens["app_token"], safe="")
+        encoded_org = urllib.parse.quote(tokens["org_token"], safe="")
+        self.access.handle_http("GET", "/cdn-cgi/access/certs?next=" + encoded_app, {})
+        self.access.admit("/?redirect=" + encoded_org, {"cf-access-token": tokens["app_token"]})
+        self.assertEqual(self.access.audit()["leaks"], ["a token in the URL of /cdn-cgi/access/certs", "a token in the URL of the upgrade"])
+
+    def test_an_app_token_in_a_non_credential_header_is_a_leak(self):
+        app = self.issue()["app_token"]
+        self.access.handle_http("GET", "/cdn-cgi/access/certs", {"referer": "https://example.invalid/?t=" + app})
+        self.access.admit("/", {"cf-access-token": app, "x-debug-token": app})
+        self.assertEqual(self.access.audit()["leaks"], ["the app token on /cdn-cgi/access/certs", "the app token on the upgrade"])
+
     def test_the_audit_names_where_a_credential_went_never_the_credential(self):
         tokens = self.issue()
         for _ in range(2):

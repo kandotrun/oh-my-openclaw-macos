@@ -284,7 +284,10 @@ class AccessFixture:
         with self.condition:
             if any(token in value for token in self.org_tokens for value in headers.values()):
                 found.append("the org token on " + route)
-            if any(token in target for token in list(self.app_tokens) + list(self.org_tokens)):
+            if any(token in value for name, value in headers.items() if name not in allowed and name not in CREDENTIAL_HEADERS for token in self.app_tokens):
+                found.append("the app token on " + route)
+            decoded_target = urllib.parse.unquote(target)
+            if any(token in target or token in decoded_target for token in list(self.app_tokens) + list(self.org_tokens)):
                 found.append("a token in the URL of " + route)
             self.leaks += [leak for leak in dict.fromkeys(found) if leak not in self.leaks]
 
