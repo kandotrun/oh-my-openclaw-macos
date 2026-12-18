@@ -28,6 +28,7 @@ class FixtureConcurrencyTests(unittest.TestCase):
         client.send = frames.append
         for params in (None, [], "invalid", False):
             with self.subTest(params=params):
+                frames.clear()
                 client.dispatch({"type": "req", "id": "bad", "method": "chat.history", "params": params})
                 self.assertEqual(frames[-1]["id"], "bad")
                 self.assertEqual(frames[-1]["error"]["code"], "INVALID_REQUEST")
