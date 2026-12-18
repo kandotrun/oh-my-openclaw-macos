@@ -22,6 +22,19 @@ class FixtureConcurrencyTests(unittest.TestCase):
         client.server = SimpleNamespace(messages={"session": []})
         return client
 
+    def test_malformed_params_allow_a_followup_request(self):
+        client = self.client()
+        frames = []
+        client.send = frames.append
+        for params in (None, [], "invalid", False):
+            with self.subTest(params=params):
+                client.dispatch({"type": "req", "id": "bad", "method": "chat.history", "params": params})
+                self.assertEqual(frames[-1]["id"], "bad")
+                self.assertEqual(frames[-1]["error"]["code"], "INVALID_REQUEST")
+        client.dispatch({"type": "req", "id": "next", "method": "health"})
+        self.assertEqual(frames[-1]["id"], "next")
+        self.assertTrue(frames[-1]["ok"])
+
     def test_history_pages_reach_older_records_once_in_timeline_order(self):
         client = self.client()
         client.server.sessions = {"session": {"sessionId": "current"}}
