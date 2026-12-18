@@ -149,6 +149,10 @@ class Client(socketserver.StreamRequestHandler):
     def dispatch(self, frame):
         assert frame["type"] == "req"
         method, params = frame["method"], frame.get("params", {})
+        if not isinstance(params, dict):
+            self.send({"type": "res", "id": frame["id"], "ok": False,
+                       "error": {"code": "INVALID_REQUEST", "message": "Expected an object for params"}})
+            return
         if method == "connect":
             assert params["minProtocol"] <= 4 <= params["maxProtocol"]
             assert params["client"]["id"] == "gateway-client"
