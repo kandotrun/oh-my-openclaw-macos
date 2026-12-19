@@ -22,6 +22,22 @@ class FixtureConcurrencyTests(unittest.TestCase):
         client.server = SimpleNamespace(messages={"session": []})
         return client
 
+    def test_invalid_patch_keys_leave_sessions_unchanged(self):
+        client = self.client()
+        client.server.sessions = {"session": {"label": "original"}}
+        frames = []
+        client.send = frames.append
+        for selector in ({}, {"key": "missing"}, {"key": []}, {"key": {}}):
+            with self.subTest(selector=selector):
+                client.dispatch({"type": "req", "id": "bad", "method": "sessions.patch",
+                                 "params": {**selector, "label": "invalid"}})
+                self.assertEqual(frames.pop()["error"]["code"], "INVALID_REQUEST")
+                self.assertEqual(client.server.sessions, {"session": {"label": "original"}})
+        client.dispatch({"type": "req", "id": "good", "method": "sessions.patch",
+                         "params": {"key": "session", "label": "updated"}})
+        self.assertTrue(frames.pop()["ok"])
+        self.assertEqual(client.server.sessions["session"]["label"], "updated")
+
     def test_malformed_params_allow_a_followup_request(self):
         client = self.client()
         frames = []

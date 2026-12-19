@@ -207,7 +207,12 @@ class Client(socketserver.StreamRequestHandler):
             self.server.sessions[key] = row
             self.result(frame, {"ok": True, **row, "session": row})
         elif method == "sessions.patch":
-            row = self.server.sessions[params["key"]]
+            key = params.get("key")
+            if not isinstance(key, str) or key not in self.server.sessions:
+                self.send({"type": "res", "id": frame["id"], "ok": False,
+                           "error": {"code": "INVALID_REQUEST", "message": "Unknown session key"}})
+                return
+            row = self.server.sessions[key]
             row.update({key: value for key, value in params.items() if key in ("model", "thinkingLevel", "label")})
             self.result(frame, {"ok": True, "key": params["key"], "entry": row, "resolved": row})
         elif method == "chat.history":
