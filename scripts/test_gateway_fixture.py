@@ -78,6 +78,25 @@ class FixtureConcurrencyTests(unittest.TestCase):
                              "params": {"sessionKey": "session", **invalid}})
             self.assertEqual(frames.pop()["error"]["code"], "INVALID_REQUEST")
 
+    def test_history_rejects_missing_unknown_and_non_string_session_keys(self):
+        client = self.client()
+        client.server.sessions = {"session": {"sessionId": "current"}}
+        frames = []
+        client.send = frames.append
+        for selector in ({}, {"sessionKey": "missing"}, {"sessionKey": None},
+                         {"sessionKey": 5}, {"sessionKey": []}, {"sessionKey": {}}):
+            with self.subTest(selector=selector):
+                client.dispatch({"type": "req", "id": "bad-history", "method": "chat.history",
+                                 "params": selector})
+                reply = frames.pop()
+                self.assertFalse(reply["ok"])
+                self.assertEqual(reply["error"]["code"], "INVALID_REQUEST")
+        client.dispatch({"type": "req", "id": "good-history", "method": "chat.history",
+                         "params": {"sessionKey": "session"}})
+        reply = frames.pop()
+        self.assertTrue(reply["ok"])
+        self.assertEqual(reply["payload"]["sessionId"], "current")
+
     def test_abort_after_completion_does_not_emit_a_second_terminal_state(self):
         client = self.client()
         frames = []
