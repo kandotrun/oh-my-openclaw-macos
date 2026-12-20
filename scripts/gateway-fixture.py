@@ -224,7 +224,12 @@ class Client(socketserver.StreamRequestHandler):
             if selector_error:
                 self.send({"type": "res", "id": frame["id"], "ok": False, "error": {"code": "INVALID_REQUEST", "message": selector_error}})
                 return
-            key = params["sessionKey"]
+            key = params.get("sessionKey")
+            if not isinstance(key, str) or key not in self.server.sessions:
+                self.send({"type": "res", "id": frame["id"], "ok": False,
+                           "error": {"code": "INVALID_REQUEST", "message": "Unknown session key"}})
+                return
+            session = self.server.sessions[key]
             messages = self.server.messages.get(key, [])
             paging = {}
             if "messageId" not in params:
@@ -239,7 +244,6 @@ class Client(socketserver.StreamRequestHandler):
                 start = max(0, end - limit)
                 messages = messages[start:end]
                 paging = {"hasMore": start > 0, "nextOffset": offset + len(messages)}
-            session = self.server.sessions[key]
             self.result(frame, {"sessionKey": key, "sessionId": session["sessionId"], "messages": messages,
                                 "sessionInfo": {**session, "hasActiveRun": False, "activeRunIds": []}, **paging})
         elif method == "chat.send":
