@@ -52,3 +52,11 @@ just uitest   # XCUITest smoke test against the demo
 The Swift suites cover device proofs, safe endpoints and setup codes, conversation state, and a real loopback WebSocket exchange with the synthetic Python fixture.
 That fixture proves client transport and framing behavior. It is not an OpenClaw instance or evidence of production connectivity.
 It binds only to `127.0.0.1`, needs only Python 3's standard library, and uses synthetic credentials.
+
+## Feedback & Feature Requests
+
+Both humans and AI agents can submit bug reports or feature requests through the unified intake (please do not include personal data, secrets, or credentials):
+
+- Guide & API spec: https://kan.2-38.com/en/feedback
+- Agent skill: https://kan.2-38.com/SKILL.md
+- Public MCP: `https://kan.2-38.com/mcp` (`get_feedback_challenge` → `submit_feedback` with `project: "kandotrun/oh-my-openclaw-macos"`)
