@@ -38,6 +38,50 @@ class FixtureConcurrencyTests(unittest.TestCase):
         self.assertTrue(frames.pop()["ok"])
         self.assertEqual(client.server.sessions["session"]["label"], "updated")
 
+    def test_bad_title_does_not_create_a_session(self):
+        client = self.client()
+        client.server.sessions = {}
+        frames = []
+        client.send = frames.append
+        for title in (None, 5, [], {}):
+            with self.subTest(title=title):
+                client.dispatch({"type": "req", "id": "bad", "method": "sessions.create",
+                                 "params": {"titleSource": title}})
+                reply = frames.pop()
+                self.assertFalse(reply["ok"])
+                self.assertEqual(reply["error"]["code"], "INVALID_REQUEST")
+                self.assertEqual(client.server.sessions, {})
+        client.dispatch({"type": "req", "id": "new", "method": "sessions.create"})
+        self.assertEqual(frames.pop()["payload"]["session"]["displayName"], "New chat")
+        self.assertEqual(len(client.server.sessions), 1)
+
+    def test_chat_abort_rejects_invalid_params_without_mutating_state(self):
+        client = self.client()
+        frames = []
+        client.send = frames.append
+        invalid_cases = [
+            {},
+            {"sessionKey": "session"},
+            {"runId": "", "sessionKey": "session"},
+            {"runId": None, "sessionKey": "session"},
+            {"runId": 5, "sessionKey": "session"},
+            {"runId": [], "sessionKey": "session"},
+            {"runId": {}, "sessionKey": "session"},
+            {"runId": "run-1"},
+            {"runId": "run-1", "sessionKey": ""},
+            {"runId": "run-1", "sessionKey": None},
+            {"runId": "run-1", "sessionKey": 5},
+            {"runId": "run-1", "sessionKey": []},
+        ]
+        for params in invalid_cases:
+            with self.subTest(params=params):
+                frames.clear()
+                client.dispatch({"type": "req", "id": "bad-abort", "method": "chat.abort", "params": params})
+                self.assertEqual(len(frames), 1)
+                self.assertFalse(frames[0]["ok"])
+                self.assertEqual(frames[0]["error"]["code"], "INVALID_REQUEST")
+                self.assertEqual(client.stopped, set())
+
     def test_malformed_params_allow_a_followup_request(self):
         client = self.client()
         frames = []

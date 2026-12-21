@@ -202,8 +202,13 @@ class Client(socketserver.StreamRequestHandler):
         elif method == "question.list":
             self.result(frame, {"questions": [QUESTION] if getattr(self.server, "question", False) else []})
         elif method == "sessions.create":
+            title = params.get("titleSource", "New chat")
+            if not isinstance(title, str):
+                self.send({"type": "res", "id": frame["id"], "ok": False,
+                           "error": {"code": "INVALID_REQUEST", "message": "Expected a string for titleSource"}})
+                return
             key = "agent:fixture:dashboard:" + str(uuid.uuid4())
-            row = {"key": key, "agentId": "fixture", "sessionId": str(uuid.uuid4()), "displayName": params.get("titleSource", "New chat")[:30]}
+            row = {"key": key, "agentId": "fixture", "sessionId": str(uuid.uuid4()), "displayName": title[:30]}
             self.server.sessions[key] = row
             self.result(frame, {"ok": True, **row, "session": row})
         elif method == "sessions.patch":
@@ -251,12 +256,18 @@ class Client(socketserver.StreamRequestHandler):
             self.server.messages.setdefault(params["sessionKey"], []).append({"role": "user", "content": [{"type": "text", "text": params["message"]}], "__openclaw": {"id": params["idempotencyKey"], "idempotencyKey": params["idempotencyKey"] + ":user", **OWNER_SENDER}})
             threading.Thread(target=self.respond, args=(params,), daemon=True).start()
         elif method == "chat.abort":
+            run_id = params.get("runId")
+            session_key = params.get("sessionKey")
+            if not isinstance(run_id, str) or not run_id or not isinstance(session_key, str) or not session_key:
+                self.send({"type": "res", "id": frame["id"], "ok": False,
+                           "error": {"code": "INVALID_REQUEST", "message": "Expected non-empty string runId and sessionKey"}})
+                return
             with self.lock:
-                if params["runId"] in self.finished or params["runId"] in self.stopped:
+                if run_id in self.finished or run_id in self.stopped:
                     self.result(frame, {"ok": True, "aborted": False})
                 else:
-                    self.stopped.add(params["runId"])
-                    self.emit("chat", {"runId": params["runId"], "sessionKey": params["sessionKey"], "state": "aborted"})
+                    self.stopped.add(run_id)
+                    self.emit("chat", {"runId": run_id, "sessionKey": session_key, "state": "aborted"})
                     self.result(frame, {"ok": True, "aborted": True})
         else:
             self.send({"type": "res", "id": frame["id"], "ok": False, "error": {"code": "INVALID_REQUEST", "message": "Unsupported fixture method"}})
