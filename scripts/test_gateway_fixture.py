@@ -252,6 +252,7 @@ class FixtureConcurrencyTests(unittest.TestCase):
 
     def test_chat_send_stamps_the_owner_on_the_user_record(self):
         client = self.client()
+        client.server.sessions = {"session": {"sessionId": "current"}}
         client.send = [].append
         with patch.object(fixture.Client, "respond"):
             client.dispatch({"type": "req", "id": "send", "method": "chat.send", "params": {
@@ -261,6 +262,52 @@ class FixtureConcurrencyTests(unittest.TestCase):
         # The client reconciles its local copy with the stored row through this key.
         self.assertEqual(record["__openclaw"]["idempotencyKey"], "run-1:user")
         self.assertEqual(record["__openclaw"]["senderIdentity"], {"type": "profile", "id": "fixture-owner"})
+
+    def test_chat_send_rejects_invalid_params_before_acknowledging(self):
+        client = self.client()
+        client.server.sessions = {"session": {"sessionId": "current"}}
+        frames = []
+        client.send = frames.append
+        invalid_cases = [
+            {"idempotencyKey": "run-1", "message": "hi"},
+            {"sessionKey": "missing", "idempotencyKey": "run-1", "message": "hi"},
+            {"sessionKey": None, "idempotencyKey": "run-1", "message": "hi"},
+            {"sessionKey": [], "idempotencyKey": "run-1", "message": "hi"},
+            {"sessionKey": {}, "idempotencyKey": "run-1", "message": "hi"},
+            {"sessionKey": "session", "message": "hi"},
+            {"sessionKey": "session", "idempotencyKey": "", "message": "hi"},
+            {"sessionKey": "session", "idempotencyKey": 5, "message": "hi"},
+            {"sessionKey": "session", "idempotencyKey": [], "message": "hi"},
+            {"sessionKey": "session", "idempotencyKey": "run-1"},
+            {"sessionKey": "session", "idempotencyKey": "run-1", "message": None},
+            {"sessionKey": "session", "idempotencyKey": "run-1", "message": 5},
+            {"sessionKey": "session", "idempotencyKey": "run-1", "message": []},
+        ]
+        with patch.object(fixture.threading, "Thread") as thread_cls:
+            for params in invalid_cases:
+                with self.subTest(params=params):
+                    frames.clear()
+                    client.dispatch({"type": "req", "id": "bad-send", "method": "chat.send", "params": params})
+                    self.assertEqual(len(frames), 1)
+                    self.assertFalse(frames[0]["ok"])
+                    self.assertEqual(frames[0]["error"]["code"], "INVALID_REQUEST")
+                    self.assertEqual(client.server.messages, {"session": []})
+                    thread_cls.assert_not_called()
+
+    def test_chat_send_does_not_persist_message_when_ack_fails(self):
+        client = self.client()
+        client.server.sessions = {"session": {"sessionId": "current"}}
+
+        def broken_send(_frame):
+            raise OSError("socket closed")
+
+        client.send = broken_send
+        with patch.object(fixture.threading, "Thread") as thread_cls:
+            with self.assertRaises(OSError):
+                client.dispatch({"type": "req", "id": "send-err", "method": "chat.send",
+                                 "params": {"sessionKey": "session", "idempotencyKey": "run-err", "message": "hello"}})
+            self.assertEqual(client.server.messages, {"session": []})
+            thread_cls.assert_not_called()
 
     def test_shared_mode_seeds_a_peer_message_in_the_main_thread(self):
         self.assertEqual(fixture.initial_messages(shared=False), {})

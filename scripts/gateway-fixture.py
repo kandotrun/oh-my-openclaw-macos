@@ -252,9 +252,21 @@ class Client(socketserver.StreamRequestHandler):
             self.result(frame, {"sessionKey": key, "sessionId": session["sessionId"], "messages": messages,
                                 "sessionInfo": {**session, "hasActiveRun": False, "activeRunIds": []}, **paging})
         elif method == "chat.send":
-            self.result(frame, {"runId": params["idempotencyKey"], "status": "started"})
-            self.server.messages.setdefault(params["sessionKey"], []).append({"role": "user", "content": [{"type": "text", "text": params["message"]}], "__openclaw": {"id": params["idempotencyKey"], "idempotencyKey": params["idempotencyKey"] + ":user", **OWNER_SENDER}})
-            threading.Thread(target=self.respond, args=(params,), daemon=True).start()
+            key = params.get("sessionKey")
+            run_id = params.get("idempotencyKey")
+            message = params.get("message")
+            if not isinstance(key, str) or key not in self.server.sessions:
+                self.send({"type": "res", "id": frame["id"], "ok": False,
+                           "error": {"code": "INVALID_REQUEST", "message": "Unknown session key"}})
+                return
+            if not isinstance(run_id, str) or not run_id or not isinstance(message, str):
+                self.send({"type": "res", "id": frame["id"], "ok": False,
+                           "error": {"code": "INVALID_REQUEST", "message": "Expected non-empty string idempotencyKey and string message"}})
+                return
+            self.result(frame, {"runId": run_id, "status": "started"})
+            with self.lock:
+                self.server.messages.setdefault(key, []).append({"role": "user", "content": [{"type": "text", "text": message}], "__openclaw": {"id": run_id, "idempotencyKey": run_id + ":user", **OWNER_SENDER}})
+            threading.Thread(target=self.respond, args=({"idempotencyKey": run_id, "sessionKey": key},), daemon=True).start()
         elif method == "chat.abort":
             run_id = params.get("runId")
             session_key = params.get("sessionKey")
